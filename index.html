@@ -242,6 +242,16 @@
   :root[data-theme="light"] .theme-sun { display: block; }
   :root[data-theme="light"] .theme-moon { display: none; }
 
+  .drift {
+    display: flex; gap: 9px; align-items: flex-start;
+    margin-bottom: 16px; padding: 11px 14px;
+    border: 1px solid rgba(240, 98, 107, .4); background: rgba(240, 98, 107, .1);
+    color: #f0a8ad; border-radius: 11px; font-size: 12.5px; line-height: 1.7;
+  }
+  :root[data-theme="light"] .drift {
+    color: #b3261e; background: #fdecea; border-color: #f3b8b2;
+  }
+
   @media (max-width: 560px) {
     .wrap { padding: 20px 14px 48px; }
     .grid { grid-template-columns: minmax(0, 1fr); }
@@ -254,6 +264,7 @@
 </head>
 <body>
 <div class="wrap">
+  <div class="drift" id="drift" hidden></div>
   <header>
     <div class="brand">
       <div class="logo" aria-hidden="true">
@@ -401,6 +412,7 @@
     restoreBtn: $('#restoreBtn'),
     restoreInput: $('#restoreInput'),
     themeBtn: $('#themeBtn'),
+    drift: $('#drift'),
     toast: $('#toast'),
     modal: $('#modal'),
     modalTitle: $('#modalTitle'),
@@ -730,6 +742,32 @@
     if (timer) { clearInterval(timer); timer = null; }
   }
 
+  /* ---------- 设备时间偏差检查 ---------- */
+  function fmtDrift(ms) {
+    var sec = Math.abs(ms) / 1000;
+    var n = sec >= 60 ? Math.round(sec / 60) + ' 分钟' : Math.round(sec) + ' 秒';
+    return (ms > 0 ? '快 ' : '慢 ') + n;
+  }
+
+  function checkClock() {
+    fetch(location.pathname + '?clock=' + Date.now(), { method: 'HEAD', cache: 'no-store' })
+      .then(function (r) {
+        var d = r.headers.get('date');
+        if (!d) return;
+        var server = Date.parse(d);
+        if (!server) return;
+        var drift = server + 500 - Date.now();
+        if (Math.abs(drift) >= 5000) {
+          els.drift.hidden = false;
+          els.drift.innerHTML = '<b>设备时间' + fmtDrift(drift) + '。</b>' +
+            '<span>TOTP 验证码依赖准确的系统时间，偏差过大会导致验证码错误，请校准设备时间后刷新页面。</span>';
+        } else {
+          els.drift.hidden = true;
+        }
+      })
+      .catch(function () { /* 读不到服务器时间就跳过检查 */ });
+  }
+
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
@@ -975,6 +1013,8 @@
   state.accounts = loadAccounts();
   render();
   startTimer();
+  checkClock();
+  setInterval(checkClock, 10 * 60 * 1000);
 })();
 </script>
 </body>
